@@ -1,13 +1,20 @@
 /*
  *  BW16 (RTL8720DN) Deauther - 3 TOMBOL + BOOT = BACK
- *  OLED 128x64 (SH1106), semua tombol aktif LOW (pull-up external)
+ *  OLED 128x64 SSD1306, I2C SOFTWARE, semua tombol aktif LOW (pull-up internal)
  *
- *  PA15 = UP     PA14 = DOWN     PA12 = SEL
- *  PA7  = BOOT (back) -- set USE_BOOT_BACK 0 kalau board-mu beda
+ *  SDA = PA25 (D7)   SCL = PA26 (D8)
+ *  UP  = PA13 (D11)  DOWN = PA14 (D10)  SEL = PA30 (D3)
+ *  PA7 = BOOT (back) -- set USE_BOOT_BACK 0 kalau board-mu beda
  *
  *  UP/DOWN  = navigasi
  *  SEL      = pilih / tandai ; TAHAN di daftar target = mulai
  *  BOOT     = kembali
+ *
+ *  CATATAN PIN:
+ *  - OLED di PA25/PA26 memakai software I2C (U8g2 SW_I2C), bukan Wire.
+ *    Kalau OLED blank: tukar OLED_SDA dan OLED_SCL di bawah (jadi 26/25).
+ *  - PA13 juga terhubung ke LED_B onboard; LED bisa ikut menyala redup
+ *    saat tombol UP ditekan. Tidak mengganggu fungsi tombol.
  */
 
 #include <Arduino.h>
@@ -26,10 +33,13 @@
 #include "wifi_cust_tx.h"
 #include "WiFi.h"
 
-#define BTN_UP   PA15
+#define BTN_UP   PA13
 #define BTN_DOWN PA14
-#define BTN_SEL  PA12
+#define BTN_SEL  PA30
 #define BTN_BACK PA7
+
+#define OLED_SDA 25   // PA25 / D7
+#define OLED_SCL 26   // PA26 / D8
 
 #define USE_BOOT_BACK 1   // 0 = pakai Serial debug, tanpa tombol back
 
@@ -44,7 +54,8 @@
 #define REP_DELAY  420
 #define REP_RATE   140
 
-U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
+// urutan argumen U8g2 SW-I2C: rotation, clock, data, reset
+U8G2_SSD1306_128X64_NONAME_F_SW_I2C u8g2(U8G2_R0, OLED_SCL, OLED_SDA, U8X8_PIN_NONE);
 
 struct Target {
   String  ssid;
@@ -228,7 +239,7 @@ void drawSplash() {
   u8g2.drawFrame(14, 48, 100, 4);
   u8g2.drawBox(14, 48, (millis() / 8) % 100, 4);
   u8g2.setFont(u8g2_font_5x7_tr);
-  u8g2.drawStr(14, 62, "2.4/5G - 3KEY + BOOT");
+  u8g2.drawStr(14, 62, "SSD1306 - 3KEY + BOOT");
   u8g2.sendBuffer();
 }
 
@@ -327,13 +338,13 @@ void drawAttack() {
 
 void drawInfo() {
   u8g2.clearBuffer();
-  drawHeader("INFO", "v4");
+  drawHeader("INFO", "v5");
   u8g2.setFont(u8g2_font_5x7_tr);
   u8g2.drawStr(4, 22, "BW16 Deauther 3 key");
   u8g2.drawStr(4, 32, "SEL = mark / pilih");
   u8g2.drawStr(4, 42, "Tahan SEL = mulai");
   u8g2.drawStr(4, 52, "BOOT = kembali");
-  drawFooter("Band di menu");
+  drawFooter("SSD1306 SDA25 SCL26");
   u8g2.sendBuffer();
 }
 
