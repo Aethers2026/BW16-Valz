@@ -1,0 +1,115 @@
+From 19b0383f84185baec9826245315d62a65c940a92 Mon Sep 17 00:00:00 2001
+From: BW16-Valz Assistant <actions@example.com>
+Date: Sat, 12 Dec 2026 17:17:27 +0000
+Subject: [PATCH] Rename sketch folder to BW16_Deauther and sync README with
+ SSD1306 pin remap
+
+- Rename BW16_Scanner/ to BW16_Deauther/ so the folder name matches the
+  main .ino file (required by arduino-cli) and the path used by the
+  build-bw16-scanner.yml workflow (BW16_Deauther/**).
+- Update README.md wiring table, diagram, and troubleshooting section to
+  reflect the OLED SSD1306 driver (previously documented as SH1106) and
+  the current pin mapping: SDA=PA25, SCL=PA26, UP=PA13, DOWN=PA14,
+  SEL/OK=PA30.
+- Update GitHub Actions status section to describe the current working
+  build path instead of the previous broken-path note.
+
+No firmware logic changed: BW16_Deauther.ino already used these pins.
+---
+ .../BW16_Deauther.ino                         |  0
+ .../wifi_cust_tx.cpp                          |  0
+ .../wifi_cust_tx.h                            |  0
+ README.md                                     | 30 ++++++++++---------
+ 4 files changed, 16 insertions(+), 14 deletions(-)
+ rename {BW16_Scanner => BW16_Deauther}/BW16_Deauther.ino (100%)
+ rename {BW16_Scanner => BW16_Deauther}/wifi_cust_tx.cpp (100%)
+ rename {BW16_Scanner => BW16_Deauther}/wifi_cust_tx.h (100%)
+
+diff --git a/BW16_Scanner/BW16_Deauther.ino b/BW16_Deauther/BW16_Deauther.ino
+similarity index 100%
+rename from BW16_Scanner/BW16_Deauther.ino
+rename to BW16_Deauther/BW16_Deauther.ino
+diff --git a/BW16_Scanner/wifi_cust_tx.cpp b/BW16_Deauther/wifi_cust_tx.cpp
+similarity index 100%
+rename from BW16_Scanner/wifi_cust_tx.cpp
+rename to BW16_Deauther/wifi_cust_tx.cpp
+diff --git a/BW16_Scanner/wifi_cust_tx.h b/BW16_Deauther/wifi_cust_tx.h
+similarity index 100%
+rename from BW16_Scanner/wifi_cust_tx.h
+rename to BW16_Deauther/wifi_cust_tx.h
+diff --git a/README.md b/README.md
+index d584b64..b2e7980 100644
+--- a/README.md
++++ b/README.md
+@@ -2,39 +2,41 @@
+ 
+ Antarmuka OLED untuk melihat jaringan Wi-Fi di sekitar **Ai-Thinker BW16 (RTL8720DN)**. Dari menu layar, kamu bisa memindai jaringan, memfilter hasil berdasarkan pita 2,4 atau 5 GHz, lalu membaca nama jaringan dan kekuatan sinyal dengan tiga tombol navigasi.
+ 
+-Panduan ini mengikuti [sketch OLED di repo](BW16_Scanner/BW16_Deauther.ino). Bagian [wiring](#wiring) menggunakan nama GPIO yang tercetak pada pinout BW16.
++Panduan ini mengikuti [sketch OLED di repo](BW16_Deauther/BW16_Deauther.ino). Bagian [wiring](#wiring) menggunakan nama GPIO yang tercetak pada pinout BW16.
+ 
+ ## Wiring
+ 
+-Gunakan OLED **SH1106 128 × 64 piksel, I²C empat pin**, yang mendukung catu dan logika 3,3 V. Lepas kabel USB saat merangkai. Ikuti label pada modul OLED karena urutan fisik keempat pinnya dapat berbeda.
++Gunakan OLED **SSD1306 128 × 64 piksel, I²C empat pin**, yang mendukung catu dan logika 3,3 V. Lepas kabel USB saat merangkai. Ikuti label pada modul OLED karena urutan fisik keempat pinnya dapat berbeda. Komunikasi I²C ke OLED memakai **software I²C (U8g2 SW_I2C)**, bukan periferal `Wire` bawaan.
+ 
+ | Komponen | Sambungan pada BW16 | Fungsi |
+ | --- | --- | --- |
+ | OLED VCC | 3V3 | Catu modul OLED |
+ | OLED GND | GND | Ground bersama |
+-| OLED SDA | **PA26 / D8** | Data I²C |
+-| OLED SCL | **PA25 / D7** | Clock I²C |
+-| Tombol UP | **PA15 / D9** ↔ tombol ↔ GND | Geser ke atas |
++| OLED SDA | **PA25 / D7** | Data I²C |
++| OLED SCL | **PA26 / D8** | Clock I²C |
++| Tombol UP | **PA13 / D11** ↔ tombol ↔ GND | Geser ke atas |
+ | Tombol DOWN | **PA14 / D10** ↔ tombol ↔ GND | Geser ke bawah |
+-| Tombol SEL | **PA12 / D12** ↔ tombol ↔ GND | Pilih menu dengan tekan singkat |
++| Tombol SEL (OK) | **PA30 / D3** ↔ tombol ↔ GND | Pilih menu dengan tekan singkat, tahan untuk aksi lanjutan |
+ | BACK | **PA7 / D0** | Sketch mengasumsikan tombol BOOT bawaan menarik PA7 ke GND saat ditekan. Periksa skema board sebelum memakai tombol ini. |
+ 
+ ```mermaid
+ flowchart TB
+-    subgraph display["OLED SH1106 · I²C"]
++    subgraph display["OLED SSD1306 · I²C (software)"]
+         power["3V3"] --- vcc["VCC OLED"]
+         ground["GND"] --- vss["GND OLED"]
+-        data["PA26 / D8"] --- sda["SDA OLED"]
+-        clock["PA25 / D7"] --- scl["SCL OLED"]
++        data["PA25 / D7"] --- sda["SDA OLED"]
++        clock["PA26 / D8"] --- scl["SCL OLED"]
+     end
+     subgraph keys["Tombol navigasi · kontak terbuka saat dilepas"]
+-        up["PA15 / D9"] --- u["UP"] --- common["GND bersama"]
++        up["PA13 / D11"] --- u["UP"] --- common["GND bersama"]
+         down["PA14 / D10"] --- d["DOWN"] --- common
+-        sel["PA12 / D12"] --- s["SEL"] --- common
++        sel["PA30 / D3"] --- s["SEL / OK"] --- common
+     end
+ ```
+ 
+-**Tombol aktif LOW.** Gunakan satu kontak *normally open* per tombol. Dalam `setup()`, sketch mengatur input sebagai `INPUT_PULLUP` sehingga tombol yang dilepas dibaca HIGH dan tombol yang ditekan dibaca LOW. Komentar awal file menyebut pull-up eksternal, tetapi konfigurasi aktual juga mengaktifkan pull-up internal. Ketiga tombol boleh berbagi GND. Jalur PA15, PA14, dan PA12 masing-masing tetap terpisah.
++**Tombol aktif LOW.** Gunakan satu kontak *normally open* per tombol. Dalam `setup()`, sketch mengatur input sebagai `INPUT_PULLUP` sehingga tombol yang dilepas dibaca HIGH dan tombol yang ditekan dibaca LOW. Ketiga tombol boleh berbagi GND. Jalur PA13, PA14, dan PA30 masing-masing tetap terpisah.
++
++> **Catatan:** PA13 juga terhubung ke LED_B onboard pada sebagian board, sehingga LED bisa ikut menyala redup saat tombol UP ditekan. Ini tidak mengganggu fungsi tombol.
+ 
+ **Khusus BACK.** Sketch menetapkan `USE_BOOT_BACK = 1` dan `BTN_BACK = PA7`. Pinout resmi juga mencantumkan PA7 sebagai `UART_LOG_TX`. Gunakan BOOT sebagai BACK hanya setelah memastikan hubungan tombol itu dengan PA7 pada revisi board milikmu. Untuk rangkaian eksternal, cukup pasang UP, DOWN, dan SEL sesuai diagram. [Pinout BW16 dari Realtek](https://amebaiotdocuments.readthedocs.io/en/stable/ambd_arduino/BW16_/getting_started/ambd_getting_started.html) · [Spesifikasi BW16-Kit dari Ai-Thinker](https://docs.ai-thinker.com/_media/bw16-kit_v1.2.3_product_specification_en.pdf)
+ 
+@@ -52,7 +54,7 @@ Langkah ini berlaku untuk board yang sudah menjalankan sketch OLED.
+ 
+ | Gejala | Yang perlu diperiksa |
+ | --- | --- |
+-| OLED kosong sejak dinyalakan | Cocokkan tipe SH1106, catu modul, GND, serta pasangan SDA–PA26 dan SCL–PA25. Sketch memakai hardware I²C dan tidak menetapkan pin reset OLED terpisah. |
++| OLED kosong sejak dinyalakan | Cocokkan tipe SSD1306, catu modul, GND, serta pasangan SDA–PA25 dan SCL–PA26. Sketch memakai software I²C (U8g2 SW_I2C) dan tidak menetapkan pin reset OLED terpisah; jika layar tetap blank, coba tukar SDA/SCL. |
+ | Tombol selalu tertekan atau tidak merespons | Putuskan daya, lalu ukur kontinuitas kaki tombol. Gunakan pasangan kaki yang baru terhubung ketika ditekan. Pastikan setiap GPIO hanya terhubung ke GND melalui tombolnya sendiri. |
+ | Layar menampilkan **No network** | Pilih **Band: ALL**, dekati access point yang diketahui aktif, lalu pindai kembali. Daftar kosong juga bisa terjadi bila hasilnya tersaring oleh pilihan pita. |
+ | Serial Monitor tidak menanggapi `scan` | Versi OLED ini membaca tombol. Pada konfigurasi `USE_BOOT_BACK = 1`, `setup()` juga melewati `Serial.begin(115200)`. |
+@@ -60,4 +62,4 @@ Langkah ini berlaku untuk board yang sudah menjalankan sketch OLED.
+ 
+ ## Status GitHub Actions
+ 
+-[Build BW16 Scanner BIN](../../actions/workflows/build-bw16-scanner.yml) adalah workflow manual yang dibuat untuk sketch scanner serial sebelumnya. Pada saat panduan ini ditulis, workflow menunjuk folder `BW16_Scanner`, sementara sketch utama `BW16_Scanner/BW16_Scanner.ino` telah dihapus. Karena itu, workflow tersebut belum dapat digunakan sebagai build terverifikasi untuk versi OLED. Petunjuk penggunaan di atas mengacu pada perilaku kode sumber dan belum diuji pada board fisik.
++[Build BW16 Deauther BIN](../../actions/workflows/build-bw16-scanner.yml) membangun sketch dari folder `BW16_Deauther` (berisi `BW16_Deauther.ino`) memakai core `realtek:AmebaD` dan library `U8g2`, lalu mengunggah `km0_km4_image2.bin` sebagai artifact `BW16-Deauther-SSD1306-BIN`. Workflow berjalan otomatis saat ada push ke branch `feat/ssd1306-remap` yang menyentuh folder `BW16_Deauther/**`, dan juga bisa dipicu manual lewat `workflow_dispatch`. Petunjuk penggunaan di atas mengacu pada perilaku kode sumber dan belum diuji pada board fisik.
+-- 
+2.43.0
+
