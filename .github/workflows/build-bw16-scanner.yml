@@ -7,7 +7,7 @@ on:
       - feat/ssd1306-remap
     paths:
       - 'BW16_Deauther/**'
-      - '.github/workflows/build-bw16-deauther.yml'
+      - '.github/workflows/build-bw16-scanner.yml'
 
 permissions:
   contents: read
@@ -21,7 +21,6 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 30
     env:
-      ARDUINO_DIRECTORIES_DATA: ${{ runner.temp }}\arduino-data
       BOARD_INDEX: https://raw.githubusercontent.com/Ameba-AIoT/ameba-arduino-d/master/Arduino_package/package_realtek.com_amebad_index.json
 
     steps:
@@ -32,17 +31,23 @@ jobs:
           version: 1.3.1
 
       - name: Install Realtek AmebaD core
+        env:
+          ARDUINO_DIRECTORIES_DATA: ${{ runner.temp }}\arduino-data
         run: |
           arduino-cli core update-index --additional-urls "$env:BOARD_INDEX"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           arduino-cli core install realtek:AmebaD@3.1.7 --additional-urls "$env:BOARD_INDEX"
 
       - name: Install U8g2 library
+        env:
+          ARDUINO_DIRECTORIES_DATA: ${{ runner.temp }}\arduino-data
         run: |
           arduino-cli lib install "U8g2"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Compile BW16 Deauther and collect application image
+        env:
+          ARDUINO_DIRECTORIES_DATA: ${{ runner.temp }}\arduino-data
         run: |
           $build = Join-Path $env:RUNNER_TEMP 'bw16-build'
           $imageName = 'km0_km4_image2.bin'
