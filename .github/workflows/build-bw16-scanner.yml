@@ -1,10 +1,20 @@
-name: Build BW16 Scanner BIN
+name: Build BW16 Deauther BIN
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/ssd1306-remap
+    paths:
+      - 'BW16_Deauther/**'
+      - '.github/workflows/build-bw16-deauther.yml'
 
 permissions:
   contents: read
+
+concurrency:
+  group: bw16-build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -27,13 +37,18 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           arduino-cli core install realtek:AmebaD@3.1.7 --additional-urls "$env:BOARD_INDEX"
 
-      - name: Compile BW16 Scanner and collect application image
+      - name: Install U8g2 library
+        run: |
+          arduino-cli lib install "U8g2"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compile BW16 Deauther and collect application image
         run: |
           $build = Join-Path $env:RUNNER_TEMP 'bw16-build'
           $imageName = 'km0_km4_image2.bin'
           $toolImage = Join-Path $env:ARDUINO_DIRECTORIES_DATA "packages/realtek/tools/ameba_d_tools/1.1.3/$imageName"
           if (Test-Path $toolImage) { Remove-Item -LiteralPath $toolImage }
-          arduino-cli compile --fqbn realtek:AmebaD:Ai-Thinker_BW16 --build-path "$build" BW16_Scanner
+          arduino-cli compile --fqbn realtek:AmebaD:Ai-Thinker_BW16 --warnings default --build-path "$build" BW16_Deauther
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $image = Join-Path $build $imageName
@@ -47,6 +62,6 @@ jobs:
       - name: Upload firmware BIN
         uses: actions/upload-artifact@v4
         with:
-          name: BW16-Scanner-BIN
+          name: BW16-Deauther-SSD1306-BIN
           path: firmware-output/km0_km4_image2.bin
           if-no-files-found: error
