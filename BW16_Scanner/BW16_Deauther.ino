@@ -1,34 +1,13 @@
-set -euo pipefail
-
-git clone https://github.com/Aethers2026/BW16-Valz.git
-cd BW16-Valz
-git checkout main
-git pull --ff-only
-git checkout -b feat/ssd1306-remap
-
-# 1. sketch folder harus sama dengan nama .ino
-git mv BW16_Scanner BW16_Deauther
-git rm .github/workflows/build-bw16-scanner.yml
-
-# 2. sketch final: SSD1306 SW-I2C di 25/26, UP=PA13, SEL=PA30, DOWN=PA14
-cat > BW16_Deauther/BW16_Deauther.ino <<'INO'
 /*
  *  BW16 (RTL8720DN) Deauther - 3 TOMBOL + BOOT = BACK
- *  OLED 128x64 SSD1306, I2C SOFTWARE, semua tombol aktif LOW (pull-up internal)
+ *  OLED 128x64 (SH1106), semua tombol aktif LOW (pull-up external)
  *
- *  SDA = PA25 (D7)   SCL = PA26 (D8)
- *  UP  = PA13 (D11)  DOWN = PA14 (D10)  SEL = PA30 (D3)
- *  PA7 = BOOT (back) -- set USE_BOOT_BACK 0 kalau board-mu beda
+ *  PA15 = UP     PA14 = DOWN     PA12 = SEL
+ *  PA7  = BOOT (back) -- set USE_BOOT_BACK 0 kalau board-mu beda
  *
  *  UP/DOWN  = navigasi
  *  SEL      = pilih / tandai ; TAHAN di daftar target = mulai
  *  BOOT     = kembali
- *
- *  CATATAN PIN:
- *  - OLED di PA25/PA26 memakai software I2C (U8g2 SW_I2C), bukan Wire.
- *    Kalau OLED blank: tukar OLED_SDA dan OLED_SCL di bawah (jadi 26/25).
- *  - PA13 juga terhubung ke LED_B onboard; LED bisa ikut menyala redup
- *    saat tombol UP ditekan. Tidak mengganggu fungsi tombol.
  */
 
 #include <Arduino.h>
@@ -47,13 +26,10 @@ cat > BW16_Deauther/BW16_Deauther.ino <<'INO'
 #include "wifi_cust_tx.h"
 #include "WiFi.h"
 
-#define BTN_UP   PA13
+#define BTN_UP   PA15
 #define BTN_DOWN PA14
-#define BTN_SEL  PA30
+#define BTN_SEL  PA12
 #define BTN_BACK PA7
-
-#define OLED_SDA 25   // PA25 / D7
-#define OLED_SCL 26   // PA26 / D8
 
 #define USE_BOOT_BACK 1   // 0 = pakai Serial debug, tanpa tombol back
 
@@ -68,8 +44,7 @@ cat > BW16_Deauther/BW16_Deauther.ino <<'INO'
 #define REP_DELAY  420
 #define REP_RATE   140
 
-// urutan argumen U8g2 SW-I2C: rotation, clock, data, reset
-U8G2_SSD1306_128X64_NONAME_F_SW_I2C u8g2(U8G2_R0, OLED_SCL, OLED_SDA, U8X8_PIN_NONE);
+U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
 
 struct Target {
   String  ssid;
@@ -253,7 +228,7 @@ void drawSplash() {
   u8g2.drawFrame(14, 48, 100, 4);
   u8g2.drawBox(14, 48, (millis() / 8) % 100, 4);
   u8g2.setFont(u8g2_font_5x7_tr);
-  u8g2.drawStr(14, 62, "SSD1306 - 3KEY + BOOT");
+  u8g2.drawStr(14, 62, "2.4/5G - 3KEY + BOOT");
   u8g2.sendBuffer();
 }
 
@@ -352,13 +327,13 @@ void drawAttack() {
 
 void drawInfo() {
   u8g2.clearBuffer();
-  drawHeader("INFO", "v5");
+  drawHeader("INFO", "v4");
   u8g2.setFont(u8g2_font_5x7_tr);
   u8g2.drawStr(4, 22, "BW16 Deauther 3 key");
   u8g2.drawStr(4, 32, "SEL = mark / pilih");
   u8g2.drawStr(4, 42, "Tahan SEL = mulai");
   u8g2.drawStr(4, 52, "BOOT = kembali");
-  drawFooter("SSD1306 SDA25 SCL26");
+  drawFooter("Band di menu");
   u8g2.sendBuffer();
 }
 
@@ -525,107 +500,3 @@ void loop() {
 
   delay(10);
 }
-INO
-
-# 3. workflow valid: env runner.* hanya di level step
-cat > .github/workflows/build-bw16-deauther.yml <<'YML'
-name: Build BW16 Deauther BIN
-
-on:
-  workflow_dispatch:
-  push:
-    branches:
-      - feat/ssd1306-remap
-    paths:
-      - 'BW16_Deauther/**'
-      - '.github/workflows/build-bw16-deauther.yml'
-
-permissions:
-  contents: read
-
-concurrency:
-  group: bw16-build-${{ github.ref }}
-  cancel-in-progress: true
-
-jobs:
-  build:
-    runs-on: windows-2022
-    timeout-minutes: 30
-    env:
-      BOARD_INDEX: https://raw.githubusercontent.com/Ameba-AIoT/ameba-arduino-d/master/Arduino_package/package_realtek.com_amebad_index.json
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: arduino/setup-arduino-cli@v2
-        with:
-          version: 1.3.1
-
-      - name: Install Realtek AmebaD core
-        env:
-          ARDUINO_DIRECTORIES_DATA: ${{ runner.temp }}\arduino-data
-        run: |
-          arduino-cli core update-index --additional-urls "$env:BOARD_INDEX"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          arduino-cli core install realtek:AmebaD@3.1.7 --additional-urls "$env:BOARD_INDEX"
-
-      - name: Install U8g2 library
-        env:
-          ARDUINO_DIRECTORIES_DATA: ${{ runner.temp }}\arduino-data
-        run: |
-          arduino-cli lib install "U8g2"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Compile BW16 Deauther and collect application image
-        env:
-          ARDUINO_DIRECTORIES_DATA: ${{ runner.temp }}\arduino-data
-        run: |
-          $build = Join-Path $env:RUNNER_TEMP 'bw16-build'
-          $imageName = 'km0_km4_image2.bin'
-          $toolImage = Join-Path $env:ARDUINO_DIRECTORIES_DATA "packages/realtek/tools/ameba_d_tools/1.1.3/$imageName"
-          if (Test-Path $toolImage) { Remove-Item -LiteralPath $toolImage }
-          arduino-cli compile --fqbn realtek:AmebaD:Ai-Thinker_BW16 --warnings default --build-path "$build" BW16_Deauther
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          $image = Join-Path $build $imageName
-          if (!(Test-Path $image)) { $image = $toolImage }
-          if (!(Test-Path $image) -or (Get-Item $image).Length -eq 0) {
-            throw "Core Realtek tidak menghasilkan $imageName."
-          }
-          New-Item -ItemType Directory -Path firmware-output | Out-Null
-          Copy-Item -LiteralPath $image -Destination firmware-output
-
-      - name: Upload firmware BIN
-        uses: actions/upload-artifact@v4
-        with:
-          name: BW16-Deauther-SSD1306-BIN
-          path: firmware-output/km0_km4_image2.bin
-          if-no-files-found: error
-YML
-
-# 4. README: pin, tipe OLED, dan path sketch
-sed -i 's#PA26 / D8#@@TMP@@#g; s#PA25 / D7#PA26 / D8#g; s#@@TMP@@#PA25 / D7#g' README.md
-sed -i 's#PA15 / D9#PA13 / D11#g; s#PA12 / D12#PA30 / D3#g' README.md
-sed -i 's#SH1106#SSD1306#g; s#BW16_Scanner#BW16_Deauther#g' README.md
-sed -i '/^## Status GitHub Actions/,$d' README.md
-
-cat >> README.md <<'MD'
-## Build (GitHub Actions)
-
-Workflow `.github/workflows/build-bw16-deauther.yml` meng-compile sketch ini di runner Windows dan mengunggah `km0_km4_image2.bin` sebagai artifact `BW16-Deauther-SSD1306-BIN`.
-
-- Otomatis jalan pada setiap push ke branch `feat/ssd1306-remap`.
-- Manual: tab **Actions** → **Build BW16 Deauther BIN** → **Run workflow** → pilih branch `feat/ssd1306-remap`, atau `gh workflow run build-bw16-deauther.yml --ref feat/ssd1306-remap`.
-- Unduh hasil: `gh run download -n BW16-Deauther-SSD1306-BIN`.
-
-Kalau OLED blank setelah flash, tukar `OLED_SDA` dan `OLED_SCL` di sketch (25 ↔ 26), lalu push ulang.
-MD
-
-git add -A
-git commit -m "Remap OLED to SSD1306 SW-I2C on PA25/PA26, buttons PA13/PA30/PA14, fix CI build"
-git push -u origin feat/ssd1306-remap
-
-# 5. picu workflow dan pantau
-gh workflow run build-bw16-deauther.yml --ref feat/ssd1306-remap
-sleep 5
-gh run watch
