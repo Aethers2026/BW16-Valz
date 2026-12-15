@@ -1,0 +1,77 @@
+name: Build BW16 Deauther SSD1306 BIN
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feat/ssd1306-remap
+      - BW16
+  pull_request:
+    branches:
+      - BW16
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      ARDUINO_DIRECTORIES_DATA: ${{ runner.temp }}\arduino-data
+      BOARD_INDEX: https://raw.githubusercontent.com/Ameba-AIoT/ameba-arduino-d/master/Arduino_package/package_realtek.com_amebad_index.json
+      SKETCH_DIR: BW16_Deauther
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+        with:
+          version: 1.3.1
+
+      - name: Siapkan folder sketch
+        shell: pwsh
+        run: |
+          if (!(Test-Path $env:SKETCH_DIR)) {
+            New-Item -ItemType Directory -Path $env:SKETCH_DIR | Out-Null
+            Copy-Item -Path 'BW16_Scanner\*' -Destination $env:SKETCH_DIR -Recurse -Force
+          }
+          if (!(Test-Path "$env:SKETCH_DIR\$env:SKETCH_DIR.ino")) {
+            throw "Sketch $env:SKETCH_DIR.ino tidak ditemukan."
+          }
+
+      - name: Install Realtek AmebaD core
+        shell: pwsh
+        run: |
+          arduino-cli core update-index --additional-urls "$env:BOARD_INDEX"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          arduino-cli core install realtek:AmebaD@3.1.7 --additional-urls "$env:BOARD_INDEX"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          arduino-cli lib install U8g2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compile BW16 Deauther SSD1306
+        shell: pwsh
+        run: |
+          $build = Join-Path $env:RUNNER_TEMP 'bw16-build'
+          $imageName = 'km0_km4_image2.bin'
+          $toolImage = Join-Path $env:ARDUINO_DIRECTORIES_DATA "packages/realtek/tools/ameba_d_tools/1.1.3/$imageName"
+          if (Test-Path $toolImage) { Remove-Item -LiteralPath $toolImage }
+
+          arduino-cli compile --fqbn realtek:AmebaD:Ai-Thinker_BW16 --warnings default --build-path "$build" $env:SKETCH_DIR
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $image = Join-Path $build $imageName
+          if (!(Test-Path $image)) { $image = $toolImage }
+          if (!(Test-Path $image) -or (Get-Item $image).Length -eq 0) {
+            throw "Core Realtek tidak menghasilkan $imageName."
+          }
+          New-Item -ItemType Directory -Path firmware-output -Force | Out-Null
+          Copy-Item -LiteralPath $image -Destination firmware-output
+
+      - name: Upload firmware BIN
+        uses: actions/upload-artifact@v4
+        with:
+          name: BW16-Deauther-SSD1306-BIN
+          path: firmware-output/km0_km4_image2.bin
+          if-no-files-found: error
