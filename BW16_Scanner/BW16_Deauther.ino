@@ -1,20 +1,21 @@
 /*
- *  BW16 (RTL8720DN) Deauther - 3 TOMBOL + BOOT = BACK
+ *  BW16 (RTL8720DN) Deauther - 3 TOMBOL, BACK = TAHAN SEL 4 DETIK
  *  OLED 128x64 SSD1306, I2C SOFTWARE, semua tombol aktif LOW (pull-up internal)
  *
  *  SDA = PA25 (D7)   SCL = PA26 (D8)
- *  UP  = PA13 (D11)  DOWN = PA14 (D10)  SEL = PA30 (D3)
- *  PA7 = BOOT (back) -- set USE_BOOT_BACK 0 kalau board-mu beda
+ *  UP  = PA13 (D11)  DOWN = PA14 (D10)  SEL/OK = PA30 (D3)
+ *  BACK = PA30 ditahan 4 detik
  *
  *  UP/DOWN  = navigasi
- *  SEL      = pilih / tandai ; TAHAN di daftar target = mulai
- *  BOOT     = kembali
+ *  SEL      = pilih / tandai
+ *  TAHAN SEL 4 detik = kembali ke menu (bar progres muncul di bawah)
  *
  *  CATATAN PIN:
  *  - OLED di PA25/PA26 memakai software I2C (U8g2 SW_I2C), bukan Wire.
  *    Kalau OLED blank: tukar OLED_SDA dan OLED_SCL di bawah (jadi 26/25).
  *  - PA13 juga terhubung ke LED_B onboard; LED bisa ikut menyala redup
  *    saat tombol UP ditekan. Tidak mengganggu fungsi tombol.
+ *  - PA7 (BOOT) hanya dipakai kalau USE_BOOT_BACK 1, sebagai BACK cadangan.
  */
 
 #include <Arduino.h>
@@ -36,12 +37,12 @@
 #define BTN_UP   PA13
 #define BTN_DOWN PA14
 #define BTN_SEL  PA30
-#define BTN_BACK PA7
+#define BTN_BACK PA30   // BACK = pin yang sama dengan SEL, dipicu long-press
 
 #define OLED_SDA 25   // PA25 / D7
 #define OLED_SCL 26   // PA26 / D8
 
-#define USE_BOOT_BACK 1   // 0 = pakai Serial debug, tanpa tombol back
+#define USE_BOOT_BACK 0   // 1 = PA7 (BOOT) ikut jadi BACK cadangan
 
 #define BTN_SEL_LONG 0x100
 #define BTN_BACK_EV  0x101
@@ -50,7 +51,8 @@
 #define MAX_LIST   64
 #define ROWS       4
 #define DEBOUNCE   2
-#define HOLD_MS    600
+#define HOLD_MS    4000   // lama tahan SEL untuk BACK
+#define HOLD_SHOW  800    // mulai tampilkan bar progres
 #define REP_DELAY  420
 #define REP_RATE   140
 
@@ -108,7 +110,7 @@ Btn btns[4] = { Btn(BTN_UP), Btn(BTN_DOWN), Btn(BTN_SEL), Btn(BTN_BACK) };
 enum { K_UP, K_DOWN, K_SEL, K_BACK };
 const uint8_t NB = 4;
 
-/* SEL: pendek = saat dilepas. UP/DOWN: saat ditekan + repeat. */
+/* SEL: pendek = saat dilepas, tahan = BTN_SEL_LONG. UP/DOWN: saat ditekan + repeat. */
 void pollButtons() {
   uint32_t now = millis();
   for (uint8_t i = 0; i < NB; i++) {
@@ -140,9 +142,11 @@ int readButtons() {
   pollButtons();
   uint32_t now = millis();
 
-  if (btns[K_SEL].longEv) { btns[K_SEL].longEv = false; return BTN_SEL_LONG; }
+  if (btns[K_SEL].longEv) { btns[K_SEL].longEv = false; return BTN_BACK_EV; }
   if (btns[K_SEL].tap)    { btns[K_SEL].tap = false;    return BTN_SEL; }
+#if USE_BOOT_BACK
   if (btns[K_BACK].tap)   { btns[K_BACK].tap = false;   return BTN_BACK_EV; }
+#endif
 
   for (uint8_t i = 0; i < 2; i++) {
     Btn &b = btns[i];
@@ -221,6 +225,18 @@ void drawFooter(const String &s) {
   u8g2.drawStr(2, 62, s.c_str());
 }
 
+/* bar progres tahan SEL, digambar setelah isi layar */
+void drawHold() {
+  Btn &s = btns[K_SEL];
+  if (s.stable) return;
+  uint32_t held = millis() - s.downAt;
+  if (held < HOLD_SHOW) return;
+  int w = (int)((uint64_t)held * 124ULL / HOLD_MS);
+  if (w > 124) w = 124;
+  u8g2.drawFrame(2, 54, 124, 8);
+  u8g2.drawBox(3, 55, w, 6);
+}
+
 void drawBars(int x, int base, int rssi) {
   int lvl = rssi > -55 ? 5 : rssi > -65 ? 4 : rssi > -75 ? 3 : rssi > -85 ? 2 : 1;
   for (int i = 0; i < 5; i++) {
@@ -239,7 +255,7 @@ void drawSplash() {
   u8g2.drawFrame(14, 48, 100, 4);
   u8g2.drawBox(14, 48, (millis() / 8) % 100, 4);
   u8g2.setFont(u8g2_font_5x7_tr);
-  u8g2.drawStr(14, 62, "SSD1306 - 3KEY + BOOT");
+  u8g2.drawStr(14, 62, "SSD1306 - 3KEY + HOLD BACK");
   u8g2.sendBuffer();
 }
 
@@ -247,18 +263,20 @@ void drawMenu() {
   u8g2.clearBuffer();
   drawHeader("DEAUTHER", bandTag());
 
-  String items[5] = {
-    "Scan Targets", "Deauth All", "Stop Attack",
-    String("Band: ") + bandTag(), "Info"
+  String items[6] = {
+    "Scan Targets", "Deauth All", "Deauth Selected",
+    "Stop Attack", String("Band: ") + bandTag(), "Info"
   };
 
-  u8g2.setFont(u8g2_font_6x10_tr);
-  for (int i = 0; i < 5; i++) {
-    int y = 26 + i * 8;
+  u8g2.setFont(u8g2_font_5x7_tr);
+  for (int i = 0; i < 6; i++) {
+    int y = 19 + i * 6;
     if (i == cursor) { u8g2.drawBox(0, y - 6, 128, 8); u8g2.setDrawColor(0); }
     u8g2.drawStr(6, y, items[i].c_str());
     u8g2.setDrawColor(1);
   }
+  drawFooter("SEL ok | tahan SEL = back");
+  drawHold();
   u8g2.sendBuffer();
 }
 
@@ -274,6 +292,7 @@ void drawScan() {
   u8g2.setFont(u8g2_font_6x10_tr);
   String s = String((int)targets.size()) + " AP";
   u8g2.drawStr((128 - u8g2.getStrWidth(s.c_str())) / 2, 60, s.c_str());
+  drawHold();
   u8g2.sendBuffer();
 }
 
@@ -306,7 +325,8 @@ void drawList() {
   }
 
   int mc = 0; for (bool b : marked) if (b) mc++;
-  drawFooter(String(n) + " AP|SEL mark|hold go" + (mc ? " (" + String(mc) + ")" : ""));
+  drawFooter(String(n) + " AP|SEL mark|tahan=back" + (mc ? " (" + String(mc) + ")" : ""));
+  drawHold();
   u8g2.sendBuffer();
 }
 
@@ -333,18 +353,20 @@ void drawAttack() {
   u8g2.drawStr(48, 51, (String(curIdx + 1) + "/" + String(attackList.size())).c_str());
 
   drawFooter(String(packets) + " pkt|SEL stop|UD rsn");
+  drawHold();
   u8g2.sendBuffer();
 }
 
 void drawInfo() {
   u8g2.clearBuffer();
-  drawHeader("INFO", "v5");
+  drawHeader("INFO", "v6");
   u8g2.setFont(u8g2_font_5x7_tr);
   u8g2.drawStr(4, 22, "BW16 Deauther 3 key");
   u8g2.drawStr(4, 32, "SEL = mark / pilih");
-  u8g2.drawStr(4, 42, "Tahan SEL = mulai");
-  u8g2.drawStr(4, 52, "BOOT = kembali");
+  u8g2.drawStr(4, 42, "Tahan SEL 4 dtk = back");
+  u8g2.drawStr(4, 52, "Menu: Deauth All/Sel");
   drawFooter("SSD1306 SDA25 SCL26");
+  drawHold();
   u8g2.sendBuffer();
 }
 
@@ -438,15 +460,24 @@ void loop() {
   switch (scr) {
     case SCR_MENU:
       if (b == BTN_UP   && cursor > 0) cursor--;
-      if (b == BTN_DOWN && cursor < 4) cursor++;
+      if (b == BTN_DOWN && cursor < 5) cursor++;
       if (b == BTN_SEL) {
         if (cursor == 0) startScan();
         else if (cursor == 1) {
           if (targets.empty()) startScan();
           if (scr == SCR_LIST && !view.empty()) startAttack(view);
         }
-        else if (cursor == 2) stopAttack();
-        else if (cursor == 3) {
+        else if (cursor == 2) {
+          if (targets.empty()) startScan();
+          if (scr == SCR_LIST && !view.empty()) {
+            std::vector<uint8_t> sel;
+            for (size_t i = 0; i < view.size(); i++)
+              if (marked[view[i]]) sel.push_back(view[i]);
+            startAttack(sel.empty() ? view : sel);
+          }
+        }
+        else if (cursor == 3) stopAttack();
+        else if (cursor == 4) {
           band = (Band)((band + 1) % 3);
           if (!targets.empty()) { int mc = cursor; buildView(); cursor = mc; }
         }
@@ -465,12 +496,6 @@ void loop() {
         if (cursor >= top + ROWS) top = cursor - ROWS + 1;
       }
       if (b == BTN_SEL) marked[view[cursor]] = !marked[view[cursor]];
-      if (b == BTN_SEL_LONG) {
-        std::vector<uint8_t> sel;
-        for (size_t i = 0; i < view.size(); i++)
-          if (marked[view[i]]) sel.push_back(view[i]);
-        startAttack(sel.empty() ? view : sel);
-      }
       if (b == BTN_BACK_EV) { scr = SCR_MENU; cursor = 0; }
       break;
 
