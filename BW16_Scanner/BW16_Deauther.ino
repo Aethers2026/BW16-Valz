@@ -26,15 +26,15 @@
 #include "wifi_cust_tx.h"
 #include "WiFi.h"
 
-#define BTN_UP   PA15
+#define BTN_UP   PA13
 #define BTN_DOWN PA14
-#define BTN_SEL  PA12
-#define BTN_BACK PA7
+#define BTN_SEL  PA30
+#define BTN_BACK PA30
 
 #define USE_BOOT_BACK 1   // 0 = pakai Serial debug, tanpa tombol back
 
 #define BTN_SEL_LONG 0x100
-#define BTN_BACK_EV  0x101
+#define BTN_BACK_EV  0x105
 
 #define BURST      10
 #define MAX_LIST   64
@@ -44,7 +44,7 @@
 #define REP_DELAY  420
 #define REP_RATE   140
 
-U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
+U8G2_SSD1306_128X64_NONAME_SW_I2C u8g2(U8G2_R0, U8X8_PIN_NONE);
 
 struct Target {
   String  ssid;
