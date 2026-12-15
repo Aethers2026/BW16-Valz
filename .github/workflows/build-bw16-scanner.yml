@@ -1,4 +1,4 @@
-name: Build BW16 Deauther BIN
+name: Build BW16 Scanner BIN
 
 on:
   workflow_dispatch:
@@ -6,7 +6,7 @@ on:
     branches:
       - feat/ssd1306-remap
     paths:
-      - 'BW16_Deauther/**'
+      - 'BW16_Scanner/**'
       - '.github/workflows/build-bw16-scanner.yml'
 
 permissions:
@@ -34,9 +34,18 @@ jobs:
         env:
           ARDUINO_DIRECTORIES_DATA: ${{ runner.temp }}\arduino-data
         run: |
-          arduino-cli core update-index --additional-urls "$env:BOARD_INDEX"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          arduino-cli core install realtek:AmebaD@3.1.7 --additional-urls "$env:BOARD_INDEX"
+          "ARDUINO_DIRECTORIES_DATA=$env:RUNNER_TEMP\arduino-data" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+          $src = 'BW16_Scanner'
+          $dst = Join-Path $env:RUNNER_TEMP 'sketch\BW16_Deauther'
+          New-Item -ItemType Directory -Path $dst -Force | Out-Null
+          Copy-Item -Path (Join-Path $src '*') -Destination $dst -Recurse -Force
+
+          if (!(Test-Path (Join-Path $dst 'BW16_Deauther.ino'))) {
+            throw 'BW16_Deauther.ino tidak ditemukan di BW16_Scanner/.'
+          }
+
+          "SKETCH_PATH=$dst" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Install U8g2 library
         env:
@@ -67,6 +76,7 @@ jobs:
       - name: Upload firmware BIN
         uses: actions/upload-artifact@v4
         with:
-          name: BW16-Deauther-SSD1306-BIN
-          path: firmware-output/km0_km4_image2.bin
+          name: BW16-Scanner-BIN
+          path: firmware-output.bin
           if-no-files-found: error
+          retention-days: 30
